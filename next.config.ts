@@ -13,7 +13,6 @@ const cspHeader = [
 ].join("; ");
 
 const nextConfig: NextConfig = {
-  distDir: "dist",
   /* Proxy unhandled routes through fallback so Next.js pages and API routes work normally */
   async rewrites() {
     return {
