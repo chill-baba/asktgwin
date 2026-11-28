@@ -693,7 +693,7 @@ export default function AuthModal({ isOpen, onClose, initialMode = 'login' }: Au
       const json = await res.json().catch(() => null);
       setIsSubmitting(false);
 
-      if (res.ok && json?.supabase === true) {
+      if (res.ok && json?.ok === true) {
         setErrorTitle('Error');
         setStatusMessage('Error on our end, try again later');
         setShowError(true);

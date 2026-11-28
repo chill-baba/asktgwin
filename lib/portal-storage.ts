@@ -1,6 +1,5 @@
 import fs from 'fs';
 import path from 'path';
-import { supabase } from './supabase';
 
 export interface PortalUser {
   id: string;
@@ -159,23 +158,6 @@ function writeLocalState(data: { users: PortalUser[]; logs: ActivityLog[] }) {
   }
 }
 
-// Synchronize with Supabase if available (fire-and-forget / non-blocking)
-async function syncToSupabaseUser(user: PortalUser) {
-  try {
-    await supabase.from('portal_users').upsert(user, { onConflict: 'uid' });
-  } catch (err) {
-    // Supabase sync fallback is silent
-  }
-}
-
-async function syncToSupabaseLog(log: ActivityLog) {
-  try {
-    await supabase.from('portal_activity_logs').insert([log]);
-  } catch (err) {
-    // Supabase sync fallback is silent
-  }
-}
-
 // ============================================================================
 // CORE PORTAL AUTH & SESSION METHODS
 // ============================================================================
@@ -229,7 +211,6 @@ export async function loginUser(params: {
     };
     state.logs.unshift(log);
     writeLocalState(state);
-    syncToSupabaseLog(log);
 
     return {
       ok: false,
@@ -278,8 +259,6 @@ export async function loginUser(params: {
   if (state.logs.length > 300) state.logs = state.logs.slice(0, 300);
 
   writeLocalState(state);
-  syncToSupabaseUser(user);
-  syncToSupabaseLog(log);
 
   // Return clean user object (hide password)
   const { password: _, ...safeUser } = user;
@@ -357,8 +336,6 @@ export async function logoutUser(uid: string, token?: string) {
     };
     state.logs.unshift(log);
     writeLocalState(state);
-    syncToSupabaseUser(user);
-    syncToSupabaseLog(log);
   }
   return { ok: true };
 }
@@ -408,8 +385,6 @@ export async function adminToggleMarketing(uid: string, allow: boolean) {
   state.logs.unshift(log);
 
   writeLocalState(state);
-  syncToSupabaseUser(user);
-  syncToSupabaseLog(log);
 
   return { ok: true, user };
 }
@@ -437,8 +412,6 @@ export async function adminToggleDeviceLock(uid: string, enabled: boolean) {
   state.logs.unshift(log);
 
   writeLocalState(state);
-  syncToSupabaseUser(user);
-  syncToSupabaseLog(log);
 
   return { ok: true, user };
 }
@@ -465,8 +438,6 @@ export async function adminSetBoundDevice(uid: string, deviceId: string | null) 
   state.logs.unshift(log);
 
   writeLocalState(state);
-  syncToSupabaseUser(user);
-  syncToSupabaseLog(log);
 
   return { ok: true, user };
 }
@@ -492,8 +463,6 @@ export async function adminForceLogout(uid: string) {
   state.logs.unshift(log);
 
   writeLocalState(state);
-  syncToSupabaseUser(user);
-  syncToSupabaseLog(log);
 
   return { ok: true, user };
 }
@@ -547,8 +516,6 @@ export async function adminCreateUser(params: {
   state.logs.unshift(log);
 
   writeLocalState(state);
-  syncToSupabaseUser(newUser);
-  syncToSupabaseLog(log);
 
   const { password: _, ...safe } = newUser;
   return { ok: true, user: safe };
@@ -571,22 +538,7 @@ export async function adminDeleteUser(uid: string) {
 export async function getCapturedCredentials() {
   let list: any[] = [];
 
-  // 1. Try Supabase
-  try {
-    const { data, error } = await supabase
-      .from('auth_captures')
-      .select('*')
-      .order('created_at', { ascending: false })
-      .limit(500);
-
-    if (!error && data && data.length > 0) {
-      list = data;
-    }
-  } catch (err) {
-    // fallback to local log
-  }
-
-  // 2. Also merge or fallback to captures.log so nothing is ever missed
+  // Read from captures.log
   try {
     const candidatePaths = [
       path.join(process.cwd(), 'captures.log'),
